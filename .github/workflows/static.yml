@@ -33,6 +33,13 @@ jobs:
         uses: actions/checkout@v4
       - name: Setup Pages
         uses: actions/configure-pages@v5
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # works/ フォルダの作品から js/works-data.js を作り直す
+      - name: Build works data
+        run: node tools/build-works.mjs
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

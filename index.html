@@ -1,6 +1,136 @@
 <!doctype html>
 <html lang="ja">
-<meta charset="utf-8">
-<title>やまとのページ</title>
-<h1>はじめまして</h1>
-<p>やまと（山西啓斗）です。ものづくりが好きな人です。</p>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Yamato / Keito Yamanishi</title>
+  <meta name="description" content="山西啓斗（やまと）のポートフォリオ。3Dプリント、Web・インタラクティブ、プロジェクションマッピング、マイコン電子工作。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas id="scene" aria-label="ものづくりの机を表した3Dシーン。デバイスをクリックすると関連する作品が表示されます。"></canvas>
+  <div class="vignette" aria-hidden="true"></div>
+  <div id="labels"></div>
+
+  <!-- 読み込み画面 -->
+  <div id="loader" class="loader" aria-live="polite">
+    <div class="loader-mark"><svg viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg></div>
+    <p>Loading workspace…</p>
+  </div>
+
+  <!-- サイドバー -->
+
+  <!-- ヘッダー -->
+  <header class="header">
+    <div class="brand">
+      <h1><a href="./" data-nav="home" class="brand-home" aria-label="トップへ戻る">Yamato / Keito Yamanishi</a></h1>
+    </div>
+    <nav class="top-nav" aria-label="ページ内リンク">
+      <button data-nav="works">Works</button>
+      <button data-nav="profile">Profile</button>
+      <button data-nav="contact">Contact</button>
+    </nav>
+  </header>
+
+  <!-- カテゴリのドック（下部） -->
+  <nav id="dock" class="dock" aria-label="カテゴリ">
+    <p class="dock-hint">Select a device</p>
+    <div class="dock-items" role="tablist"></div>
+  </nav>
+
+  <!-- 詳細パネル（右からスライド） -->
+  <aside id="detail" class="detail" aria-hidden="true" aria-label="作品">
+    <header class="detail-head">
+      <p class="detail-cat"><span class="cat-ico"></span><span class="cat-label"></span><span class="cat-count"></span></p>
+      <button class="icon-btn" id="detail-close" aria-label="パネルを閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    </header>
+    <h2 class="detail-title"></h2>
+    <p class="detail-desc"></p>
+
+    <!-- 作品の一覧（クリックすると壁に映す） -->
+    <div class="wgrid" role="list"></div>
+
+    <!-- スマホ用：作品の詳細（壁に映せないので、パネルの中で見せる） -->
+    <article class="feature">
+      <button class="feature-back"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg>一覧に戻る</button>
+      <div class="feature-media">
+        <div class="feature-img"></div>
+        <button class="media-nav prev" aria-label="前の作品"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+        <button class="media-nav next" aria-label="次の作品"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        <span class="feature-index"></span>
+      </div>
+      <div class="feature-body">
+        <p class="feature-meta"></p>
+        <h3 class="feature-title"></h3>
+        <p class="feature-text"></p>
+        <ul class="tags feature-tags"></ul>
+        <a class="btn feature-link" target="_blank" rel="noopener">作品を見る<svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+      </div>
+    </article>
+
+    <footer class="detail-foot"><span>作品をクリックすると壁に映します</span><span><kbd>Esc</kbd> 閉じる</span></footer>
+  </aside>
+
+  <!-- 作品を壁に映しているときの帯 -->
+  <div id="projbar" class="projbar" aria-hidden="true">
+    <span class="pb-ico"></span>
+    <div class="pb-main"><p class="pb-meta"></p><h3 class="pb-title"></h3></div>
+    <ul class="tags pb-tags"></ul>
+    <a class="pb-link" target="_blank" rel="noopener">作品を見る<svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+    <div class="pb-nav">
+      <button class="icon-btn pb-prev" aria-label="前の作品"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+      <span class="pb-index"></span>
+      <button class="icon-btn pb-next" aria-label="次の作品"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+    </div>
+    <button class="pb-back"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>一覧に戻る<kbd>Esc</kbd></button>
+  </div>
+
+  <!-- Profile：PCの画面に重ねて開くブラウザ（Safari風） -->
+  <div id="pcb" class="pcb" aria-hidden="true">
+    <div class="pcb-screen">
+      <section class="pcb-window" role="dialog" aria-label="Profile">
+        <header class="pcb-bar">
+          <div class="pcb-lights">
+            <button class="pcb-light close" aria-label="Profileを閉じる"></button>
+            <span class="pcb-light min"></span><span class="pcb-light max"></span>
+          </div>
+          <div class="pcb-tools">
+            <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M9 5v14"/></svg>
+            <svg viewBox="0 0 24 24"><path d="m14 6-6 6 6 6"/></svg>
+            <svg viewBox="0 0 24 24" class="dim"><path d="m10 6 6 6-6 6"/></svg>
+          </div>
+          <div class="pcb-url"><svg viewBox="0 0 24 24"><rect x="6" y="11" width="12" height="9" rx="1.5"/><path d="M9 11V8a3 3 0 0 1 6 0v3"/></svg>k10yamanishi.github.io/profile</div>
+          <div class="pcb-tools right">
+            <svg viewBox="0 0 24 24"><path d="M12 3v12M8 7l4-4 4 4"/><path d="M6 11v8a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2v-8"/></svg>
+            <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+            <svg viewBox="0 0 24 24"><rect x="4" y="7" width="13" height="13" rx="2"/><path d="M8 4h10a2 2 0 0 1 2 2v10"/></svg>
+          </div>
+        </header>
+        <div class="pcb-page" tabindex="0"></div>
+      </section>
+    </div>
+  </div>
+
+  <!-- モーダル -->
+  <div id="modal" class="modal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <button class="icon-btn modal-close" aria-label="閉じる"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+      <div id="modal-body"></div>
+    </div>
+  </div>
+
+  <noscript><p class="fallback">このページの表示にはJavaScriptが必要です。</p></noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

@@ -1458,6 +1458,13 @@ export function createScene(canvas) {
     ctx.restore();
   }
 
+  // メニューバーの時計：見ている人のパソコンの今の日付と時間（例：12月13日(日) 18:42）
+  const WEEK = '日月火水木金土';
+  function menuClock() {
+    const d = new Date();
+    return `${d.getMonth() + 1}月${d.getDate()}日(${WEEK[d.getDay()]}) ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
   let last = -1;
   function draw(t) {
     ctx.setTransform(SS, 0, 0, SS, 0, 0);
@@ -1472,7 +1479,7 @@ export function createScene(canvas) {
     ctx.font = `400 11px ${UI}`;
     let x = 66;
     for (const m of ['File', 'Edit', 'Window', 'Help']) { ctx.fillText(m, x, 14); x += ctx.measureText(m).width + 16; }
-    ctx.textAlign = 'right'; ctx.fillText('12月13日(日) 18:42', 1010, 14); ctx.textAlign = 'left';
+    ctx.textAlign = 'right'; ctx.fillText(menuClock(), 1010, 14); ctx.textAlign = 'left';
     drawBlender(t, 10, 28, 590, 560);
     drawEditor(t, 608, 28, 406, 560);
     // Dock

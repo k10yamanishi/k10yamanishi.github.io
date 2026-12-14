@@ -11,6 +11,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { brandOf, isPlainLabel, drawBrand, brandWidth } from './brand-icons.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
 
@@ -46,12 +47,16 @@ export const VIEWS = {
 
 export function createScene(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Retina でも 1.5 倍まで（2倍だと描く点の数が約1.8倍になり、ファンが回るほど重い）
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.NeutralToneMapping; // 白や製品の色を素直に出す
   renderer.toneMappingExposure = 1.5;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // 影はほとんど動かないので、毎フレームではなく 0.25 秒ごとに描き直す
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#1a1512'); // 部屋で囲まれているので、ほぼ見えない
@@ -132,7 +137,7 @@ export function createScene(canvas) {
   // 壁にはそのうち 1280×720 の窓だけを映す。ホイールで窓を上下に動かす
   const PAGE_W = 1280, VIEW_H = 720, MAX_H = 8192;
   const workMat = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, depthTest: false,
+    transparent: true, depthWrite: false,
     uniforms: {
       uA: { value: null }, uB: { value: null }, uMix: { value: 0 }, uShow: { value: 0 }, uDir: { value: 1 },
       uHA: { value: VIEW_H }, uHB: { value: VIEW_H }, uSA: { value: 0 }, uBar: { value: 0 },
@@ -145,6 +150,9 @@ export function createScene(canvas) {
       vec2 page(vec2 uv, float H, float S){ return vec2(uv.x, 1.0 - (S + (1.0 - uv.y)*${VIEW_H.toFixed(1)})/H); }
       // b：ぼけ具合（0〜1）。動く向きに流れるぼけと、わずかな色のにじみ
       vec3 lens(sampler2D t, vec2 uv, float b, float H, float S){
+        float inside = step(0.0, uv.x)*step(uv.x, 1.0)*step(0.0, uv.y)*step(uv.y, 1.0);
+        // ピントが合っているとき（ほとんどの時間）は1回だけ読む。ぼかすときだけ9回読む
+        if (b < 0.002) return texture2D(t, page(uv, H, S)).rgb*inside;
         vec3 acc = vec3(0.0);
         for (int i = -3; i <= 3; i++) {
           float o = float(i) / 3.0;
@@ -154,7 +162,6 @@ export function createScene(canvas) {
         float ca = b*0.006;
         acc.r = mix(acc.r, texture2D(t, page(uv + vec2(ca, 0.0), H, S)).r, 0.6);
         acc.b = mix(acc.b, texture2D(t, page(uv - vec2(ca, 0.0), H, S)).b, 0.6);
-        float inside = step(0.0, uv.x)*step(uv.x, 1.0)*step(0.0, uv.y)*step(uv.y, 1.0);
         return acc*inside;
       }
       void main(){
@@ -183,10 +190,43 @@ export function createScene(canvas) {
         gl_FragColor = vec4(col*0.9, uShow); // 白が光でにじまない程度に
       }`,
   });
-  const workScreen = new THREE.Mesh(new THREE.PlaneGeometry(IMG.w, IMG.h), workMat);
-  workScreen.position.set(IMG.x, 4.6 + IMG.y, -5.3);
-  waveScene.add(workScreen);
-  waves.material.uniforms.uRect.value.set(IMG.x, 4.6 + IMG.y, IMG.w / 2 + 0.06, IMG.h / 2 + 0.06);
+  // 作品ページは、パーティクルの映像に縮めて混ぜると文字がぼやけるので、
+  // 壁の上に直接置く（位置と大きさは placeBeam で合わせる）
+  const workScreen = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), workMat);
+  workScreen.renderOrder = 1;
+  workScreen.visible = false;
+  scene.add(workScreen);
+  // 作品のまわりの枠：プロジェクターの光のような、細く光る線（作品より少し大きい板に描く）
+  const FRAME_PAD = 0.35; // 板のはみ出し（壁の上の長さ）。光のにじみの分
+  const frameMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    uniforms: { uShow: { value: 0 }, uHalf: { value: new THREE.Vector2(1, 1) }, uTime: { value: 0 } },
+    vertexShader: `varying vec2 vP; uniform vec2 uHalf;
+      void main(){ vP = (uv - 0.5) * 2.0 * (uHalf + ${FRAME_PAD.toFixed(2)}); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
+    fragmentShader: `uniform float uShow; uniform vec2 uHalf; uniform float uTime; varying vec2 vP;
+      void main(){
+        // 作品の外周から少し外の線までの距離（壁の上の長さ）
+        vec2 q = abs(vP) - (uHalf + 0.04);
+        float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+        float d = abs(sd);
+        float core = exp(-pow(d / 0.012, 2.0));      // 芯の細い線
+        // にじみは線の外側だけ（作品の上には光をかぶせない）
+        float halo = exp(-d / 0.09) * 0.35 * smoothstep(-0.04, 0.0, sd);
+        float k = vP.x / (uHalf.x * 2.0) + 0.5;
+        vec3 col = mix(vec3(0.25, 0.55, 1.0), vec3(0.62, 0.38, 1.0), smoothstep(0.0, 0.6, k));
+        col = mix(col, vec3(1.0, 0.45, 0.85), smoothstep(0.6, 1.0, k));
+        // 光が線の上をゆっくり流れる
+        float ang = atan(vP.y / uHalf.y, vP.x / uHalf.x);
+        float flow = 0.8 + 0.2 * sin(ang * 3.0 - uTime * 0.8);
+        vec3 c = (col * halo + mix(col, vec3(1.0), 0.55) * core) * flow * uShow;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  const frameLine = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), frameMat);
+  frameLine.renderOrder = 2;
+  frameLine.visible = false;
+  scene.add(frameLine);
+  waves.material.uniforms.uRect.value.set(IMG.x, 4.6 + IMG.y, IMG.w / 2 + 0.14, IMG.h / 2 + 0.14);
 
   // 1文字ずつ測って折り返す（日本語は単語の区切りが無いため）
   function wrapText(g, text, maxW, maxLines = Infinity) {
@@ -220,8 +260,18 @@ export function createScene(canvas) {
   const workPages = new Map();
   // page = { tex, H（ページの高さ）, links:[{x,y,w,h,url}] }。写真が読み込めたら描き直す
   function workPage(w, catLabel) {
-    const key = catLabel + '/' + w.title;
-    if (workPages.has(key)) return workPages.get(key);
+    const key = [catLabel, w.title, w.thumb, w.desc].join('/');
+    if (workPages.has(key)) {
+      const hit = workPages.get(key);
+      workPages.delete(key); workPages.set(key, hit); // 最近使ったものを後ろへ
+      return hit;
+    }
+    // GPUのメモリを食べすぎないよう、覚えておくページは数枚まで（古いものから捨てる）
+    for (const [k, p] of workPages) {
+      if (workPages.size < 4) break;
+      if (p === proj.a || p === proj.b) continue;
+      p.tex?.dispose(); workPages.delete(k);
+    }
     const page = { tex: null, H: VIEW_H, links: [] };
     const css = getComputedStyle(document.documentElement);
     const font = css.getPropertyValue('--font') || 'sans-serif';
@@ -249,30 +299,39 @@ export function createScene(canvas) {
       }
       const H = Math.max(VIEW_H, Math.min(MAX_H, y + PAD));
 
+      // 壁でくっきり見えるよう、2倍の細かさで描く（GPUの上限を超えない範囲で）
+      // 縦に長いページほど倍率を下げる（画素数を約800万までに抑える）
+      const S = Math.max(1, Math.min(2, renderer.capabilities.maxTextureSize / H, Math.sqrt(8e6 / (PAGE_W * H))));
       const c = document.createElement('canvas');
-      c.width = PAGE_W; c.height = H;
+      c.width = Math.round(PAGE_W * S); c.height = Math.round(H * S);
       const g = c.getContext('2d');
+      g.scale(S, S);
       // 背景：作品の色をうっすら残した暗い面
       g.fillStyle = '#0a0b11'; g.fillRect(0, 0, PAGE_W, H);
-      const tint = g.createLinearGradient(0, HERO, 0, HERO + 900);
-      tint.addColorStop(0, w.colors[1] + '33'); tint.addColorStop(1, w.colors[1] + '00');
-      g.fillStyle = tint; g.fillRect(0, HERO, PAGE_W, 900);
 
       // 表紙（写真が無ければ作品の色のグラデーション）
       const grd = g.createLinearGradient(0, 0, PAGE_W, HERO);
       grd.addColorStop(0, w.colors[0]); grd.addColorStop(1, w.colors[1]);
       g.fillStyle = grd; g.fillRect(0, 0, PAGE_W, HERO);
       if (cover) {
+        // 表紙の枠からはみ出さないように切り抜く（縦長の写真が説明の後ろに出ないように）
         const k = Math.max(PAGE_W / cover.width, HERO / cover.height);
+        g.save(); g.beginPath(); g.rect(0, 0, PAGE_W, HERO); g.clip();
         g.drawImage(cover, (PAGE_W - cover.width * k) / 2, (HERO - cover.height * k) / 2, cover.width * k, cover.height * k);
+        g.restore();
       } else {
         g.strokeStyle = 'rgba(255,255,255,0.09)'; g.lineWidth = 1;
         for (let x = 0; x <= PAGE_W; x += 64) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, HERO); g.stroke(); }
         for (let yy = 0; yy <= HERO; yy += 64) { g.beginPath(); g.moveTo(0, yy); g.lineTo(PAGE_W, yy); g.stroke(); }
       }
-      const sh = g.createLinearGradient(0, HERO * 0.35, 0, HERO);
-      sh.addColorStop(0, 'rgba(10,11,17,0)'); sh.addColorStop(1, 'rgba(10,11,17,1)');
+      // 表紙の下側を、段差が出ないようになめらかに背景色へ溶かす
+      const sh = g.createLinearGradient(0, HERO * 0.3, 0, HERO);
+      [[0, 0], [0.35, 0.18], [0.6, 0.5], [0.82, 0.82], [1, 1]].forEach(([t, a]) => sh.addColorStop(t, `rgba(10,11,17,${a})`));
       g.fillStyle = sh; g.fillRect(0, 0, PAGE_W, HERO);
+      // 作品の色をうっすら残す（表紙の下から続けて、境目を作らない）
+      const tint = g.createLinearGradient(0, HERO * 0.6, 0, HERO + 700);
+      tint.addColorStop(0, w.colors[1] + '00'); tint.addColorStop(0.3, w.colors[1] + '1c'); tint.addColorStop(1, w.colors[1] + '00');
+      g.fillStyle = tint; g.fillRect(0, HERO * 0.6, PAGE_W, HERO * 0.4 + 700);
       // カテゴリ・年とタイトル
       g.fillStyle = 'rgba(255,255,255,0.8)'; g.font = `500 28px ${mono}`;
       g.fillText(`${catLabel}  ·  ${w.year}`, PAD, HERO - 116);
@@ -281,7 +340,7 @@ export function createScene(canvas) {
       // 下に続きがあるときの合図
       if (H > VIEW_H + 40) {
         g.font = `500 22px ${mono}`; g.fillStyle = 'rgba(255,255,255,0.55)'; g.textAlign = 'right';
-        g.fillText('SCROLL ↓', PAGE_W - PAD, VIEW_H - 36); g.textAlign = 'left';
+        g.fillText('SCROLL ↓', PAGE_W - PAD, HERO - 40); g.textAlign = 'left';
       }
 
       // 説明文（全文）
@@ -311,11 +370,21 @@ export function createScene(canvas) {
         g.font = `600 26px ${font}`;
         let x = PAD;
         for (const l of links) {
-          const label = `${l.label}  ↗`;
-          const bw = g.measureText(label).width + 56;
+          // YouTube や GitHub はロゴで出す（ボタンの文字を自分で付けたときは、ロゴ＋文字）
+          const brand = brandOf(l.url);
+          const text = brand && isPlainLabel(l.label, brand) ? '' : (brand ? l.label : `${l.label}  ↗`);
+          const LOGO = 30, lw = brand ? brandWidth(brand, LOGO) : 0;
+          const tw = text ? g.measureText(text).width : 0;
+          const bw = brand ? (text ? lw + 14 + tw + 56 : Math.max(96, lw + 60)) : tw + 56;
           roundRect(g, x, cy, bw, 60, 30);
           g.fillStyle = 'rgba(255,255,255,0.92)'; g.fill();
-          g.fillStyle = '#10121a'; g.fillText(label, x + 28, cy + 40);
+          if (brand) {
+            const lx = text ? x + 28 : x + (bw - lw) / 2;
+            drawBrand(g, brand, lx, cy + 15, LOGO);
+            if (text) { g.fillStyle = '#10121a'; g.fillText(text, lx + lw + 14, cy + 40); }
+          } else {
+            g.fillStyle = '#10121a'; g.fillText(text, x + 28, cy + 40);
+          }
           page.links.push({ x, y: cy, w: bw, h: 60, url: l.url });
           x += bw + 16;
         }
@@ -329,7 +398,8 @@ export function createScene(canvas) {
 
       const tex = new THREE.CanvasTexture(c);
       tex.colorSpace = THREE.SRGBColorSpace;
-      tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false;
+      tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
+      tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
       page.tex?.dispose();
       page.tex = tex; page.H = H;
     };
@@ -414,6 +484,9 @@ export function createScene(canvas) {
     workBacking.material.opacity = 0.9 * ease(proj.show);
     u.uMix.value = proj.mix > 0 ? Math.max(0.0001, ease(proj.mix)) : 0;
     workScreen.visible = proj.show > 0 && !!u.uA.value;
+    frameMat.uniforms.uShow.value = ease(proj.show) * (1.0 - 0.6 * Math.sin(Math.PI * proj.mix));
+    frameMat.uniforms.uTime.value += dt;
+    frameLine.visible = proj.show > 0;
     waves.material.uniforms.uFocus.value = proj.focus;
     waves.material.uniforms.uBurst.value = Math.sin(Math.PI * proj.mix) * 0.5;
   }
@@ -557,7 +630,7 @@ export function createScene(canvas) {
     screenMesh.material = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false });
     let last = -1;
     return (t) => {
-      if (t - last < 1 / 30) return;
+      if (t - last < 1 / 15) return; // 画面の絵は 1秒に15回で十分（大きな画像の転送が重い）
       laptop.drawScreen(t);
       tex.needsUpdate = true;
       last = t;
@@ -698,6 +771,11 @@ export function createScene(canvas) {
     VIEWS.wall = { pos: [cx, cy + 0.15, WALL_Z + 9.8], target: [cx, cy - 0.3, WALL_Z] };
     workBacking.position.set(cx, cy, WALL_Z + 0.003);
     workBacking.scale.set(IMG.w * k, IMG.h * k, 1);
+    workScreen.position.set(cx, cy, WALL_Z + 0.006);
+    workScreen.scale.set(IMG.w * k, IMG.h * k, 1);
+    frameMat.uniforms.uHalf.value.set(IMG.w * k / 2, IMG.h * k / 2);
+    frameLine.position.set(cx, cy, WALL_Z + 0.009);
+    frameLine.scale.set(IMG.w * k + FRAME_PAD * 2, IMG.h * k + FRAME_PAD * 2, 1);
     const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, y]) => new THREE.Vector3(c.x + x * w / 2, c.y + y * h / 2, c.z));
     const pos = [], at = [];
     for (let i = 0; i < 4; i++) {
@@ -763,7 +841,11 @@ export function createScene(canvas) {
   let gtao = null;
   if (window.innerWidth > 760) {
     gtao = new GTAOPass(scene, camera, window.innerWidth, window.innerHeight);
-    gtao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 16 });
+    gtao.updateGtaoMaterial({ radius: 0.35, distanceExponent: 1.5, thickness: 1, scale: 1.2, samples: 8 });
+    // 影のにじみ（AO）はぼやけた情報なので、半分の解像度で計算して軽くする
+    const gtaoSetSize = gtao.setSize.bind(gtao);
+    gtao.setSize = (w, h) => gtaoSetSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
+    gtao.setSize(window.innerWidth * renderer.getPixelRatio(), window.innerHeight * renderer.getPixelRatio());
     gtao.blendIntensity = 0.85;
     composer.addPass(gtao);
     // 光の筋・パーティクル・透明物はAOの計算に入れない（入れると灰色の影になる）
@@ -778,6 +860,9 @@ export function createScene(canvas) {
     };
   }
   const bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.35, 0.5, 0.95);
+  // ブルーム（光のにじみ）もぼやけた効果なので、半分の解像度で十分
+  const bloomSetSize = bloom.setSize.bind(bloom);
+  bloom.setSize = (w, h) => bloomSetSize(Math.max(1, Math.round(w / 2)), Math.max(1, Math.round(h / 2)));
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
 
@@ -829,11 +914,13 @@ export function createScene(canvas) {
     fitCamera();
     renderer.setSize(w, h);
     composer.setSize(w, h);
-    bloom.resolution.set(w, h);
   }
   window.addEventListener('resize', resize);
 
+  const perf = { shadow: 0 };
   function update(t, dt) {
+    perf.shadow += dt;
+    if (perf.shadow > 0.25) { renderer.shadowMap.needsUpdate = true; perf.shadow = 0; }
     waves.material.uniforms.uTime.value = t;
     updateTouch(dt);
     updateProjection(dt);
@@ -964,14 +1051,14 @@ function createParticleWaves() {
             glow += band * amp;
           }
         }
-        // 作品を映すとき：パーティクルが作品のまわりに集まって光の枠になる
+        // 作品を映すとき：パーティクルが作品のまわりに集まって、細い光の線の枠になる
         float fk = smoothstep(aRand*0.4, aRand*0.4 + 0.6, uFocus);
         if (fk > 0.0) {
           float s = (x + 14.0)/28.0 + aRibbon*0.113 + uTime*0.012;
           vec2 q = rectPoint(s, uRect);
           vec2 rel = q - uRect.xy;
           vec2 nq = abs(rel.x)/uRect.z > abs(rel.y)/uRect.w ? vec2(sign(rel.x), 0.0) : vec2(0.0, sign(rel.y));
-          float off = 0.02 + aAcross*0.16*(0.55 + 0.45*sin(x*1.7 + uTime*1.8 + aRibbon)) + uBurst*(0.3 + aRand*1.8);
+          float off = aAcross*0.04*(0.6 + 0.4*sin(x*1.7 + uTime*1.8 + aRibbon)) + uBurst*(0.15 + aRand*0.6);
           p.xy = mix(p.xy, q + nq*off, fk);
         }
         float k = clamp((x+14.0)/28.0,0.0,1.0);
@@ -983,9 +1070,9 @@ function createParticleWaves() {
         glow = clamp(glow, 0.0, 1.0);
         vColor = mix(vColor, vec3(0.55, 0.9, 1.0), glow * 0.7);
         vAlpha *= 1.0 + glow * 0.8;
-        vAlpha *= mix(1.0, 0.5, fk);
+        vAlpha *= mix(1.0, clamp(uBurst * 1.6, 0.0, 1.0), smoothstep(0.5, 1.0, fk)); // 集まったら消えて、光の線に置き換わる
         vec4 mv = modelViewMatrix*vec4(p,1.0);
-        gl_PointSize = (aRand > 0.97 ? 10.0 : 4.5) * uPixel * (7.0 / -mv.z) * (1.0 + glow * 0.4);
+        gl_PointSize = (aRand > 0.97 ? 10.0 : 4.5) * uPixel * (7.0 / -mv.z) * (1.0 + glow * 0.4) * mix(1.0, 0.6, fk);
         gl_Position = projectionMatrix*mv;
       }`,
     fragmentShader: `

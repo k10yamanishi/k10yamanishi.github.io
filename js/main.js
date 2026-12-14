@@ -3,6 +3,7 @@
 // ===============================================================
 import * as THREE from 'three';
 import { createScene } from './scene.js';
+import { brandOf, isPlainLabel, brandSVG } from './brand-icons.js';
 import { categories, works, profile, credits } from './works.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -148,9 +149,7 @@ function renderDetail(full, opening = false) {
   $('.feature-title', detail).textContent = w.title;
   $('.feature-text', detail).textContent = w.desc;
   $('.feature-tags', detail).innerHTML = w.tags.map((t) => `<li>${esc(t)}</li>`).join('');
-  const link = $('.feature-link', detail);
-  link.hidden = !w.link;
-  if (w.link) link.href = w.link;
+  $('.feature-links', detail).innerHTML = linkButtons(w, 'btn feature-link');
   $$('.wcard', detail).forEach((b, i) => b.classList.toggle('is-active', i === state.index));
   $$('.media-nav', detail).forEach((b) => { b.hidden = list.length < 2; });
   if (!full) restartAnim($('.feature', detail), 'swap');
@@ -195,6 +194,16 @@ $('#detail-close').addEventListener('click', closeDetail);
 //  作品を壁のプロジェクションに映す
 // ---------------------------------------------------------------
 const projbar = $('#projbar');
+// 作品のリンクのボタン。YouTube や GitHub はロゴ（自分で文字を付けたときはロゴ＋文字）
+function linkButtons(w, cls) {
+  const links = w.links?.length ? w.links : (w.link ? [{ label: '作品を見る', url: w.link }] : []);
+  return links.map((l) => {
+    const b = brandOf(l.url), plain = b && isPlainLabel(l.label, b);
+    const inner = b ? brandSVG(b) + (plain ? '' : `<span>${esc(l.label)}</span>`) : `${esc(l.label || '作品を見る')}${ARROW}`;
+    return `<a class="${cls}${b ? ' is-brand' : ''}${plain ? ' is-logo' : ''}" href="${esc(l.url)}" target="_blank" rel="noopener" title="${esc(l.label || l.url)}" aria-label="${esc(b && plain ? BRAND_NAMES[b] : l.label || '作品を見る')}">${inner}</a>`;
+  }).join('');
+}
+const BRAND_NAMES = { youtube: 'YouTube', github: 'GitHub', instagram: 'Instagram', x: 'X' };
 function renderProjection(dir = 1) {
   const id = state.cat, list = works[id], w = list[state.index];
   app.projectWork(w, categories[id].label, dir);
@@ -203,9 +212,7 @@ function renderProjection(dir = 1) {
   $('.pb-title', projbar).textContent = w.title;
   $('.pb-tags', projbar).innerHTML = w.tags.map((t) => `<li>${esc(t)}</li>`).join('');
   $('.pb-index', projbar).textContent = `${pad(state.index + 1)} / ${pad(list.length)}`;
-  const link = $('.pb-link', projbar);
-  link.hidden = !w.link;
-  if (w.link) link.href = w.link;
+  $('.pb-links', projbar).innerHTML = linkButtons(w, 'pb-link');
 }
 function startProjecting() {
   if (!app || !state.cat || isMobile() || state.projecting) return;
@@ -235,7 +242,63 @@ $('.pb-prev', projbar).addEventListener('click', () => showWork(state.index - 1)
 $('.pb-next', projbar).addEventListener('click', () => showWork(state.index + 1));
 $('.pb-back', projbar).addEventListener('click', backToPanel);
 
+// ---------- YouTube をサイトの中で再生する ----------
+// 動画のURL（watch?v= / youtu.be / shorts / live / embed）から動画IDを取り出す。チャンネルなどは null
+function youtubeId(url) {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^(www\.|m\.|music\.)/, '');
+    let id = null;
+    if (host === 'youtu.be') id = u.pathname.slice(1).split('/')[0];
+    else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      id = u.searchParams.get('v') || (u.pathname.match(/^\/(?:shorts|live|embed)\/([^/?#]+)/) || [])[1];
+    }
+    return id && /^[\w-]{6,20}$/.test(id) ? id : null;
+  } catch { return null; }
+}
+const videoBox = document.createElement('div');
+videoBox.className = 'video-box';
+videoBox.hidden = true;
+videoBox.setAttribute('role', 'dialog');
+videoBox.setAttribute('aria-modal', 'true');
+videoBox.setAttribute('aria-label', 'YouTube動画');
+videoBox.innerHTML = `<div class="video-frame"></div>
+  <div class="video-actions"><a class="video-open" target="_blank" rel="noopener">YouTubeで開く<svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
+  <button class="video-close" type="button" aria-label="閉じる">✕</button></div>`;
+document.body.appendChild(videoBox);
+let videoReturn = null;
+function openVideo(url) {
+  const id = youtubeId(url);
+  if (!id) return false;
+  videoReturn = document.activeElement;
+  $('.video-frame', videoBox).innerHTML =
+    `<iframe src="https://www.youtube-nocookie.com/embed/${id}?autoplay=1&rel=0&playsinline=1" title="YouTube動画" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+  $('.video-open', videoBox).href = url;
+  videoBox.hidden = false;
+  requestAnimationFrame(() => videoBox.classList.add('is-open'));
+  $('.video-close', videoBox).focus();
+  return true;
+}
+function closeVideo() {
+  if (videoBox.hidden) return false;
+  videoBox.classList.remove('is-open');
+  $('.video-frame', videoBox).innerHTML = ''; // 止める
+  videoBox.hidden = true;
+  videoReturn?.focus?.();
+  return true;
+}
+// URLを開く：YouTubeの動画ならサイトの中で再生、それ以外は別タブ
+function openLink(url) { if (!openVideo(url)) window.open(url, '_blank', 'noopener'); }
+$('.video-close', videoBox).addEventListener('click', closeVideo);
+videoBox.addEventListener('click', (e) => { if (e.target === videoBox) closeVideo(); });
+// 下の帯・スマホの詳細にあるリンクボタン
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('.pb-links a, .feature-links a');
+  if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey && openVideo(a.href)) e.preventDefault();
+});
+
 window.addEventListener('keydown', (e) => {
+  if (!videoBox.hidden) { if (e.key === 'Escape') closeVideo(); return; }
   if (!$('#modal').hidden) { if (e.key === 'Escape') closeModal(); return; }
   if (state.profile) { if (e.key === 'Escape') closeProfile(); return; }
   if (!state.cat) return;
@@ -493,7 +556,7 @@ if (app) {
     // 作品の中のリンクをクリックすると、別タブで開く
     if (state.projecting) {
       const url = app.workLinkAt(e);
-      if (url) window.open(url, '_blank', 'noopener');
+      if (url) openLink(url);
       else if (!app.isOnWork(e)) backToPanel();
       return;
     }
@@ -513,8 +576,18 @@ window.addEventListener('resize', () => {
 //  ループ・起動
 // ---------------------------------------------------------------
 const clock = new THREE.Clock();
-function loop() {
-  const dt = Math.min(clock.getDelta(), 0.05);
+// 描く回数を減らして軽くする：操作しているあいだは 1秒に60回、何もしていないときは30回、
+// ほかのウィンドウを見ているときは10回
+let lastInput = 0, lastFrame = 0;
+['pointermove', 'pointerdown', 'wheel', 'keydown', 'touchmove'].forEach((ev) =>
+  window.addEventListener(ev, () => { lastInput = performance.now(); }, { passive: true }));
+function loop(now) {
+  requestAnimationFrame(loop);
+  const busy = camTween.active || now - lastInput < 1500;
+  const fps = !document.hasFocus() ? 10 : busy ? 60 : 30;
+  if (now - lastFrame < 1000 / fps - 4) return;
+  lastFrame = now;
+  const dt = Math.min(clock.getDelta(), 0.1);
   const t = clock.elapsedTime;
   if (camTween.active) {
     camTween.t = Math.min(1, camTween.t + dt / 1.4);
@@ -529,7 +602,7 @@ function loop() {
     const q = app.getScreenQuad();
     if (q) fitToQuad(pcbScreen, q);
   }
-  requestAnimationFrame(loop);
+
 }
 
 function ready() {
@@ -541,7 +614,7 @@ function ready() {
 
 if (app) {
   app.camera.position.copy(app.viewFor('home').pos).multiplyScalar(1.4);
-  loop();
+  requestAnimationFrame(loop);
   // 外部モデルの読み込みを待つ（最大6秒）
   Promise.race([app.loading, new Promise((r) => setTimeout(r, 6000))]).finally(ready);
 } else {

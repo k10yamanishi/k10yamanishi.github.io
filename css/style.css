@@ -612,3 +612,52 @@ body.is-profile .dock *, body.is-profile #labels * { pointer-events: none !impor
 }
 .pb-main { flex: 1 1 auto; min-width: 200px; }
 .pb-tags li { white-space: nowrap; }
+/* 帯の幅が足りないときは、タグを縮めて隠す（ボタン類ははみ出さない） */
+.pb-tags { flex: 0 1 auto; min-width: 0; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+.pb-ico, .pb-nav, .pb-back { flex: none; }
+@media (max-width: 1100px) { .pb-tags { display: none; } }
+/* 作品のリンク：YouTube や GitHub はロゴで */
+.pb-links, .feature-links { display: flex; gap: 6px; flex: none; flex-wrap: wrap; }
+.brand-ico { width: 18px; height: 18px; flex: none; }
+.pb-link.is-brand .brand-ico { width: 17px; height: 17px; }
+.pb-link.is-logo { padding: 7px 12px; }
+.pb-link.is-logo .brand-ico[viewBox="0 0 34 24"] { width: 24px; }
+.feature-link.is-logo { padding-left: 14px; padding-right: 14px; }
+.feature-link .brand-ico[viewBox="0 0 34 24"], .pb-link .brand-ico[viewBox="0 0 34 24"] { width: 24px; height: 17px; }
+
+/* YouTube をサイトの中で再生する窓 */
+.video-box {
+  position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 14px; padding: 4vh 4vw;
+  background: rgba(6, 7, 12, 0.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  opacity: 0; transition: opacity 0.25s ease;
+}
+.video-box.is-open { opacity: 1; }
+.video-box[hidden] { display: none; }
+.video-frame {
+  width: min(92vw, calc((88vh - 60px) * 16 / 9)); aspect-ratio: 16 / 9;
+  border-radius: 14px; overflow: hidden; background: #000;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+.video-frame iframe { width: 100%; height: 100%; border: 0; display: block; }
+.video-actions { display: flex; gap: 10px; align-items: center; }
+.video-open, .video-close {
+  display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 14px;
+  text-decoration: none; cursor: pointer;
+}
+.video-open svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+.video-close { width: 40px; padding: 0; justify-content: center; font-size: 16px; }
+.video-open:hover, .video-close:hover { background: rgba(255, 255, 255, 0.16); }
+.video-open:focus-visible, .video-close:focus-visible { outline: 2px solid #5ab8ff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .video-box { transition: none; } }
+
+/* 帯の幅：left:50% のままだと画面の右半分の幅に押し込まれて、右端のボタンがはみ出す。
+   中身の幅（max-content）にして、画面より広いときだけタイトルを「…」で縮める */
+.projbar { width: max-content; }
+.pb-main { flex: 1 1 auto; min-width: 80px; }
+.pb-links { flex-wrap: nowrap; }
+@media (max-width: 900px) {
+  .pb-link.is-brand:not(.is-logo) span { display: none; }
+}

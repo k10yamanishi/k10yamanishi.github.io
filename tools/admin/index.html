@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>作品の入力画面</title>
+<style>
+  :root {
+    --bg: #0d0e14; --panel: #15171f; --line: rgba(255,255,255,.1); --line2: rgba(255,255,255,.2);
+    --text: #eef0f6; --muted: #9aa0b0; --faint: #6b7080; --accent: #fff; --danger: #ff7a7a;
+    --font: "Inter", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: var(--font); background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.6; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; background: none; border: 0; }
+  .app { display: grid; grid-template-columns: 300px 1fr; min-height: 100vh; }
+
+  /* 左：作品の一覧 */
+  .side { border-right: 1px solid var(--line); padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; position: sticky; top: 0; height: 100vh; overflow: auto; }
+  .side h1 { font-size: 15px; font-weight: 600; padding: 0 6px; }
+  .side h1 small { display: block; font-size: 12px; color: var(--faint); font-weight: 400; }
+  .new-btn { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; border-radius: 12px; background: #fff; color: #111; font-weight: 600; }
+  .list { display: flex; flex-direction: column; gap: 6px; }
+  .item { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; padding: 6px; border-radius: 12px; text-align: left; border: 1px solid transparent; }
+  .item:hover { background: rgba(255,255,255,.05); }
+  .item.active { background: rgba(255,255,255,.08); border-color: var(--line2); }
+  .thumb { width: 56px; height: 40px; border-radius: 8px; background: #252833 center/cover; }
+  .item b { display: block; font-weight: 500; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .item span { font-family: var(--mono); font-size: 10.5px; color: var(--faint); text-transform: uppercase; letter-spacing: .04em; }
+  .side .foot { margin-top: auto; font-size: 12px; color: var(--faint); padding: 0 6px; }
+  .side .foot a { color: var(--muted); }
+
+  /* 右：入力欄 */
+  main { padding: 28px 40px 120px; max-width: 880px; }
+  main h2 { font-size: 22px; font-weight: 600; margin-bottom: 4px; }
+  .sub { color: var(--faint); font-size: 12.5px; margin-bottom: 24px; font-family: var(--mono); }
+  .field { margin-bottom: 22px; }
+  .field > label, .field > .label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+  .field .hint { font-weight: 400; color: var(--faint); font-size: 12px; margin-left: 6px; }
+  input[type=text], input[type=url], textarea { width: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line2); background: var(--panel); outline: none; }
+  input:focus, textarea:focus { border-color: #fff; }
+  textarea { min-height: 160px; resize: vertical; line-height: 1.7; }
+  .row2 { display: grid; grid-template-columns: 1fr 140px; gap: 16px; }
+
+  .cats { display: flex; gap: 8px; flex-wrap: wrap; }
+  .cat { padding: 9px 14px; border-radius: 999px; border: 1px solid var(--line2); font-family: var(--mono); font-size: 12.5px; letter-spacing: .06em; color: var(--muted); }
+  .cat small { font-family: var(--font); letter-spacing: 0; margin-left: 6px; color: var(--faint); }
+  .cat[aria-pressed=true] { background: #fff; color: #111; border-color: #fff; }
+  .cat[aria-pressed=true] small { color: #555; }
+
+  .links { display: flex; flex-direction: column; gap: 8px; }
+  .link-row { display: grid; grid-template-columns: 170px 1fr 36px; gap: 8px; align-items: center; }
+  .link-type { display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 12px; border-radius: 10px; background: #fff; color: #111; font-weight: 600; font-size: 13px; }
+  .link-type .brand-ico { width: 20px; height: 20px; }
+  .link-type .brand-ico[viewBox="0 0 34 24"] { width: 28px; height: 20px; }
+  .presets { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .preset { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 10px; border: 1px dashed var(--line2); color: var(--muted); font-size: 13px; }
+  .preset:hover { color: var(--text); border-color: #fff; }
+  .preset .brand-ico { width: 16px; height: 16px; }
+  .preset .brand-ico[viewBox="0 0 34 24"] { width: 22px; height: 16px; }
+  .preset[data-type=github] .brand-ico, .preset[data-type=x] .brand-ico { color: #fff; }
+  .icon { width: 36px; height: 40px; border-radius: 10px; display: grid; place-items: center; color: var(--muted); }
+  .icon:hover { background: rgba(255,255,255,.08); color: var(--text); }
+  .add { margin-top: 8px; padding: 7px 12px; border-radius: 10px; border: 1px dashed var(--line2); color: var(--muted); font-size: 13px; }
+  .add:hover { color: var(--text); border-color: #fff; }
+
+  .drop { border: 1.5px dashed var(--line2); border-radius: 14px; padding: 22px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: #fff; background: rgba(255,255,255,.05); color: var(--text); }
+  .drop button { text-decoration: underline; }
+  .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-top: 12px; }
+  .photo { position: relative; aspect-ratio: 4/3; border-radius: 12px; background: #252833 center/cover; border: 1px solid var(--line); cursor: grab; }
+  .photo.dragging { opacity: .35; }
+  .photo .badge { position: absolute; left: 8px; top: 8px; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #fff; color: #111; font-weight: 600; }
+  .photo .num { position: absolute; left: 8px; top: 8px; font-family: var(--mono); font-size: 11px; padding: 1px 7px; border-radius: 999px; background: rgba(0,0,0,.6); }
+  .photo .tools { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 4px; }
+  .photo .tools button { width: 28px; height: 28px; border-radius: 8px; background: rgba(0,0,0,.65); display: grid; place-items: center; font-size: 13px; }
+  .photo .tools button:hover { background: rgba(0,0,0,.9); }
+  .photo .busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.5); border-radius: 12px; font-size: 12px; }
+
+  .bar { position: fixed; left: 300px; right: 0; bottom: 0; padding: 14px 40px; display: flex; gap: 10px; align-items: center; background: rgba(13,14,20,.92); border-top: 1px solid var(--line); backdrop-filter: blur(10px); }
+  .save { padding: 10px 22px; border-radius: 12px; background: #fff; color: #111; font-weight: 600; }
+  .save:disabled { opacity: .5; cursor: default; }
+  .ghost { padding: 10px 16px; border-radius: 12px; border: 1px solid var(--line2); color: var(--muted); }
+  .ghost:hover { color: var(--text); }
+  .del { margin-left: auto; color: var(--danger); padding: 10px 12px; border-radius: 12px; }
+  .del:hover { background: rgba(255,122,122,.1); }
+  .status { font-size: 13px; color: var(--muted); }
+  .status.err { color: var(--danger); }
+  .status.ok { color: #9be7b0; }
+  .warn { margin-top: 6px; font-size: 12px; color: #ffcf7a; }
+  svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  @media (max-width: 760px) {
+    .app { grid-template-columns: 1fr; } .side { position: static; height: auto; } .bar { left: 0; padding: 12px 16px; } main { padding: 20px 16px 120px; }
+    .link-row { grid-template-columns: 1fr 36px; } .link-row input:first-child { grid-column: 1 / -1; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <h1>作品の入力画面<small>このパソコンの中だけで開いています</small></h1>
+    <button class="new-btn" id="new"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>新しい作品</button>
+    <div class="list" id="list"></div>
+    <p class="foot">保存すると、サイトにすぐ反映されます。<br><a href="/" target="_blank">サイトで確かめる ↗</a></p>
+  </aside>
+
+  <main>
+    <h2 id="heading">新しい作品</h2>
+    <p class="sub" id="folder">　</p>
+
+    <div class="field">
+      <label for="title">タイトル</label>
+      <input type="text" id="title" placeholder="例：センサー付きの植木鉢">
+    </div>
+
+    <div class="field">
+      <span class="label">カテゴリ<span class="hint">いくつ選んでもOK。選んだ全部に並びます</span></span>
+      <div class="cats" id="cats">
+        <button type="button" class="cat" data-cat="matter" aria-pressed="false">MATTER<small>3Dプリント・ものづくり</small></button>
+        <button type="button" class="cat" data-cat="pixel" aria-pressed="false">PIXEL<small>画面の中のもの</small></button>
+        <button type="button" class="cat" data-cat="light" aria-pressed="false">LIGHT<small>プロジェクション</small></button>
+        <button type="button" class="cat" data-cat="signal" aria-pressed="false">SIGNAL<small>電子工作</small></button>
+      </div>
+    </div>
+
+    <div class="field row2">
+      <div>
+        <label for="tags">使った道具・技術<span class="hint">カンマ（,）で区切る</span></label>
+        <input type="text" id="tags" placeholder="例：Fusion, PLA, Arduino">
+      </div>
+      <div>
+        <label for="year">年</label>
+        <input type="text" id="year" inputmode="numeric" placeholder="2026">
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="body">説明<span class="hint">空行を入れると段落が分かれます</span></label>
+      <textarea id="body" placeholder="どんな作品か、工夫したところなど"></textarea>
+    </div>
+
+    <div class="field">
+      <span class="label">写真<span class="hint">1枚目が表紙になります。ドラッグで並べ替え</span></span>
+      <div class="drop" id="drop">ここに写真をドラッグ、または <button type="button" id="pick">ファイルを選ぶ</button>
+        <input type="file" id="file" accept="image/*" multiple hidden>
+      </div>
+      <div class="photos" id="photos"></div>
+    </div>
+
+    <div class="field">
+      <span class="label">リンク<span class="hint">YouTube などはサイトでロゴのボタンになります</span></span>
+      <div class="links" id="links"></div>
+      <div class="presets" id="presets">
+        <button type="button" class="preset" data-type="youtube"></button>
+        <button type="button" class="preset" data-type="github"></button>
+        <button type="button" class="preset" data-type="instagram"></button>
+        <button type="button" class="preset" data-type="x"></button>
+        <button type="button" class="preset" data-type="other">＋ その他のリンク</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="bar">
+  <button class="save" id="save">保存する</button>
+  <button class="ghost" id="revert">元に戻す</button>
+  <span class="status" id="status"></span>
+  <button class="del" id="del" hidden>この作品を削除</button>
+</div>
+
+<script type="module">
+import { BRANDS, brandOf, isPlainLabel, brandSVG } from '/js/brand-icons.js';
+const $ = (s) => document.querySelector(s);
+const CAT_LABEL = { matter: 'MATTER', pixel: 'PIXEL', light: 'LIGHT', signal: 'SIGNAL' };
+const enc = (name, file) => `/works/${encodeURIComponent(name)}/${encodeURIComponent(file)}`;
+let works = [];
+let current = null;   // 編集中の作品フォルダ名（新しい作品なら null）
+let photos = [];      // [{ keep: 'cover.jpg', url } | { data: 'data:...', url }]
+let dirty = false;
+
+function status(text, kind = '') { const s = $('#status'); s.textContent = text; s.className = 'status ' + kind; }
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+async function load(select) {
+  const r = await fetch('/api/works');
+  works = (await r.json()).works;
+  renderList();
+  if (select !== undefined) open(select);
+}
+function renderList() {
+  $('#list').innerHTML = works.map((w) => `
+    <button class="item ${w.name === current ? 'active' : ''}" data-name="${esc(w.name)}">
+      <span class="thumb" style="${w.images[0] ? `background-image:url('${enc(w.name, w.images[0])}?v=${Date.now()}')` : ''}"></span>
+      <div><b>${esc(w.title || w.name)}</b><span>${w.categories.map((c) => CAT_LABEL[c] || c).join(' · ') || 'カテゴリなし'}${w.year ? ' · ' + esc(w.year) : ''}</span></div>
+    </button>`).join('') || '<p class="foot">まだ作品がありません</p>';
+}
+
+function open(name) {
+  const w = works.find((x) => x.name === name) || null;
+  current = w ? w.name : null;
+  $('#heading').textContent = w ? (w.title || w.name) : '新しい作品';
+  $('#folder').textContent = w ? `works/${w.name}/` : '保存すると works/ に作品フォルダができます';
+  $('#title').value = w?.title || '';
+  $('#year').value = w ? w.year : String(new Date().getFullYear());
+  $('#tags').value = (w?.tags || []).join(', ');
+  $('#body').value = w?.body || '';
+  document.querySelectorAll('.cat').forEach((b) => b.setAttribute('aria-pressed', String(!!w?.categories.includes(b.dataset.cat))));
+  $('#links').innerHTML = '';
+  // YouTube などは専用の行、それ以外（または文字を付けたもの）は「その他」の行にする
+  (w?.links || []).forEach((l) => { const b = brandOf(l.url); b && (l.auto || isPlainLabel(l.label, b)) ? addLink(b, '', l.url) : addLink('other', l.auto ? '' : l.label, l.url); });
+  photos = (w?.images || []).map((f) => ({ keep: f, url: enc(w.name, f) + '?v=' + Date.now() }));
+  renderPhotos();
+  $('#del').hidden = !w;
+  dirty = false;
+  status('');
+  renderList();
+}
+
+const PLACEHOLDER = { youtube: 'https://youtu.be/...', github: 'https://github.com/...', instagram: 'https://www.instagram.com/p/...', x: 'https://x.com/.../status/...' };
+function addLink(type = 'other', label = '', url = '') {
+  const row = document.createElement('div');
+  row.className = 'link-row';
+  row.dataset.type = type;
+  const head = type === 'other'
+    ? `<input type="text" placeholder="ボタンの文字（例：デモを見る）" value="${esc(label)}">`
+    : `<span class="link-type">${brandSVG(type)}${BRANDS[type].name}</span>`;
+  row.innerHTML = `${head}
+    <input type="url" placeholder="${PLACEHOLDER[type] || 'https://...'}" value="${esc(url)}">
+    <button type="button" class="icon" title="このリンクを消す"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg></button>`;
+  row.querySelector('button').onclick = () => { row.remove(); dirty = true; };
+  $('#links').append(row);
+  return row;
+}
+document.querySelectorAll('.preset[data-type]').forEach((b) => {
+  const t = b.dataset.type;
+  if (t !== 'other') b.innerHTML = `${brandSVG(t)}${BRANDS[t].name}`;
+  b.onclick = () => { addLink(t).querySelector('input[type=url]').focus(); dirty = true; };
+});
+
+// ---- 写真 ----
+function renderPhotos() {
+  $('#photos').innerHTML = photos.map((p, i) => `
+    <div class="photo" draggable="true" data-i="${i}" style="${p.url ? `background-image:url('${p.url}')` : ''}">
+      ${i === 0 ? '<span class="badge">表紙</span>' : `<span class="num">${i}</span>`}
+      ${p.busy ? '<span class="busy">読み込み中…</span>' : ''}
+      <div class="tools">
+        ${i > 0 ? `<button type="button" data-act="cover" title="表紙にする">★</button>` : ''}
+        <button type="button" data-act="left" title="前へ">←</button>
+        <button type="button" data-act="right" title="後ろへ">→</button>
+        <button type="button" data-act="remove" title="外す">✕</button>
+      </div>
+    </div>`).join('');
+}
+$('#photos').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-act]'); if (!b) return;
+  const i = Number(b.closest('.photo').dataset.i);
+  const move = (to) => { if (to < 0 || to >= photos.length) return; const [p] = photos.splice(i, 1); photos.splice(to, 0, p); };
+  ({ cover: () => move(0), left: () => move(i - 1), right: () => move(i + 1), remove: () => photos.splice(i, 1) })[b.dataset.act]();
+  dirty = true; renderPhotos();
+});
+let dragFrom = null;
+$('#photos').addEventListener('dragstart', (e) => { const p = e.target.closest('.photo'); if (!p) return; dragFrom = Number(p.dataset.i); p.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; });
+$('#photos').addEventListener('dragend', () => { dragFrom = null; renderPhotos(); });
+$('#photos').addEventListener('dragover', (e) => { if (dragFrom !== null) e.preventDefault(); });
+$('#photos').addEventListener('drop', (e) => {
+  if (dragFrom === null) return;
+  e.preventDefault(); e.stopPropagation();
+  const p = e.target.closest('.photo'); const to = p ? Number(p.dataset.i) : photos.length - 1;
+  const [x] = photos.splice(dragFrom, 1); photos.splice(to, 0, x); dragFrom = null; dirty = true; renderPhotos();
+});
+
+// 大きな写真は長い辺 2000px の JPEG に縮める（GIF はそのまま）
+const readAsDataURL = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+async function shrink(file) {
+  if (file.type === 'image/gif') return readAsDataURL(file);
+  let bmp;
+  try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+  catch {
+    // createImageBitmap で読めない形式は <img> で試す（Safari の HEIC など）
+    const url = URL.createObjectURL(file);
+    bmp = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('この写真は読めませんでした（' + file.name + '）。JPEG か PNG にしてください')); im.src = url; });
+  }
+  const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.86);
+}
+async function addFiles(files) {
+  const list = [...files].filter((f) => f.type.startsWith('image/') || /\.(heic|heif)$/i.test(f.name));
+  if (!list.length) return;
+  dirty = true;
+  const items = list.map(() => ({ busy: true }));
+  photos.push(...items); renderPhotos();
+  for (let i = 0; i < list.length; i++) {
+    try { const data = await shrink(list[i]); Object.assign(items[i], { data, url: data, busy: false }); }
+    catch (e) { photos.splice(photos.indexOf(items[i]), 1); status(e.message, 'err'); }
+    renderPhotos();
+  }
+}
+$('#pick').onclick = () => $('#file').click();
+$('#file').onchange = (e) => { addFiles(e.target.files); e.target.value = ''; };
+const drop = $('#drop');
+['dragenter', 'dragover'].forEach((t) => drop.addEventListener(t, (e) => { if (dragFrom !== null) return; e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach((t) => drop.addEventListener(t, () => drop.classList.remove('over')));
+drop.addEventListener('drop', (e) => { if (dragFrom !== null) return; e.preventDefault(); e.stopPropagation(); addFiles(e.dataTransfer.files); }); // ページ全体の受け取りと二重にならないように
+// ページのどこに落としても写真として受け取る（ブラウザで開いてしまわないように）
+window.addEventListener('dragover', (e) => e.preventDefault());
+window.addEventListener('drop', (e) => { e.preventDefault(); if (dragFrom === null && e.dataTransfer.files.length) addFiles(e.dataTransfer.files); });
+
+// ---- 保存・削除 ----
+document.querySelectorAll('.cat').forEach((b) => b.onclick = () => { b.setAttribute('aria-pressed', String(b.getAttribute('aria-pressed') !== 'true')); dirty = true; });
+document.querySelector('main').addEventListener('input', () => { dirty = true; });
+
+$('#save').onclick = async () => {
+  if (photos.some((p) => p.busy)) return status('写真を読み込み中です。少し待ってください', 'err');
+  const work = {
+    title: $('#title').value.trim(),
+    categories: [...document.querySelectorAll('.cat[aria-pressed=true]')].map((b) => b.dataset.cat),
+    year: $('#year').value.trim(),
+    tags: $('#tags').value.split(/[,、，]/).map((t) => t.trim()).filter(Boolean),
+    body: $('#body').value,
+    links: [...document.querySelectorAll('.link-row')].map((r) => ({
+      type: r.dataset.type,
+      label: r.dataset.type === 'other' ? r.querySelector('input[type=text]').value.trim() : '',
+      url: r.querySelector('input[type=url]').value.trim(),
+    })).filter((l) => l.url),
+  };
+  if (!work.title) return status('タイトルを入れてください', 'err');
+  if (!work.categories.length) return status('カテゴリを1つ以上選んでください', 'err');
+  const bad = work.links.find((l) => !/^https?:\/\//.test(l.url));
+  if (bad) return status(`リンクは https:// から書いてください（${bad.url}）`, 'err');
+  const wrong = work.links.find((l) => l.type !== 'other' && brandOf(l.url) !== l.type);
+  if (wrong) return status(`${BRANDS[wrong.type].name} の欄に、ほかのサイトのURLが入っています（${wrong.url}）`, 'err');
+  work.links.forEach((l) => delete l.type);
+  $('#save').disabled = true; status('保存しています…');
+  try {
+    const r = await fetch('/api/works', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: current, work, photos: photos.map((p) => (p.keep ? { keep: p.keep } : { data: p.data })) }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    await load(j.name);
+    status(`保存しました（${j.counts}）`, 'ok');
+  } catch (e) { status('保存できませんでした：' + e.message, 'err'); }
+  $('#save').disabled = false;
+};
+$('#revert').onclick = () => { if (!dirty || confirm('入力した内容を、保存した状態に戻しますか？')) open(current); };
+$('#del').onclick = async () => {
+  if (!current || !confirm(`「${$('#title').value || current}」を削除しますか？\n（works/_trash に移すだけなので、あとから戻せます）`)) return;
+  const r = await fetch('/api/works/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: current }) });
+  const j = await r.json();
+  if (!r.ok) return status('削除できませんでした：' + j.error, 'err');
+  current = null; await load(null); status('削除しました（works/_trash に移しました）', 'ok');
+};
+$('#new').onclick = () => { if (!dirty || confirm('保存していない内容があります。破棄して新しい作品にしますか？')) open(null); };
+$('#list').addEventListener('click', (e) => {
+  const b = e.target.closest('.item'); if (!b) return;
+  if (b.dataset.name === current) return;
+  if (!dirty || confirm('保存していない内容があります。破棄して切り替えますか？')) open(b.dataset.name);
+});
+window.addEventListener('beforeunload', (e) => { if (dirty) e.preventDefault(); });
+
+load(null);
+</script>
+</body>
+</html>

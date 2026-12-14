@@ -1,3 +1,7 @@
 # Blenderの素材と書き出し（作り直せるのでリポジトリに入れない）
 tools/blender/assets/
 tools/blender/out/
+
+# 入力画面で削除した作品の置き場と、Mac が作るファイル
+works/_trash/
+.DS_Store

@@ -1,5 +1,6 @@
 ---
 title: Maker Desk Portfolio
+category: pixel
 year: 2026
 tags: Three.js, Blender, GLSL
 link: https://github.com/k10yamanishi

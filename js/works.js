@@ -72,7 +72,11 @@ export const profile = {
   nameEn: 'yamato / keito yamanishi',
   photo: 'images/profile.webp',
   icon: 'images/icon.webp',
-  bio: 'ものづくりが好きです。3Dプリント、Web・インタラクティブ、プロジェクションマッピング、マイコン電子工作など、デジタルとフィジカルをまたいだ表現をしています。',
+  bio: '三重県松阪市生まれ。小さいころはピアノ少年で、毎日ピアノばかり弾いていました。いまはものづくりが好きで、3Dプリント、プロジェクションマッピング、Web・インタラクティブ、マイコン電子工作など、気になった技術はとりあえず触ってみて、手を動かしながら形にしています。',
+  // About の欄（生年月日・出身地・ピアノ）
+  born: '2000.05.08',
+  birthplace: { name: '三重県 松阪市', en: 'Matsusaka, Mie', map: 'images/birthplace-map.svg' },
+  piano: { title: 'ピアノを弾いていたころ', sub: '幼少期はピアノばかり弾いていました', url: 'https://youtu.be/g7uWw_JIqiA' },
   education: [
     { period: '2021.04 – 2025.03', title: '明星大学 情報学部 情報学科', sub: '川原研究室 / 学士（情報）' },
     { period: '2025.04 – 現在', title: 'デジタルハリウッド大学大学院', sub: '現実科学ラボ' },
@@ -111,6 +115,12 @@ export const credits = [
       { title: 'Desk Lamp Arm 01', author: 'Yann Kervran, Kuutti Siitonen', license: 'CC0', url: 'https://polyhaven.com/a/desk_lamp_arm_01' },
       { title: 'Book Encyclopedia Set 01', author: 'John Malcolm', license: 'CC0', url: 'https://polyhaven.com/a/book_encyclopedia_set_01' },
       { title: 'Standing Picture Frame 01', author: 'James Ray Cock', license: 'CC0', url: 'https://polyhaven.com/a/standing_picture_frame_01' },
+    ],
+  },
+  {
+    group: 'Map Data',
+    items: [
+      { title: '国土数値情報（行政区域データ）を加工して作成', author: '国土交通省', license: 'CC BY 4.0', url: 'https://nlftp.mlit.go.jp/ksj/' },
     ],
   },
   {

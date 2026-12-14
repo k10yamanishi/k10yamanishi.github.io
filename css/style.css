@@ -661,3 +661,17 @@ body.is-profile .dock *, body.is-profile #labels * { pointer-events: none !impor
 @media (max-width: 900px) {
   .pb-link.is-brand:not(.is-logo) span { display: none; }
 }
+
+/* プロフィールのリンクのロゴ */
+.pf-links a svg.pf-ico, .link-list a svg.pf-ico { width: 16px; height: 16px; stroke: none; }
+.link-list a svg.pf-ico { width: 20px; height: 20px; }
+
+/* プロフィール：About（出身地の地図・ピアノの動画） */
+.pf-map { display: block; width: 100%; max-width: 480px; margin-top: 12px; border-radius: 12px; border: 1px solid var(--pf-line); background: #fff; }
+.pf-video { position: relative; display: block; width: 100%; max-width: 480px; margin-top: 12px; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; background: #111; }
+.pf-video img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 0.4s, opacity 0.3s; opacity: 0.92; }
+.pf-video:hover img { transform: scale(1.03); opacity: 1; }
+.pf-play { position: absolute; inset: 0; display: grid; place-items: center; }
+.pf-play svg.pf-play-ico { width: 54px; height: 38px; stroke: none; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.35)); }
+.pf-video:focus-visible { outline: 2px solid var(--pf-accent); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .pf-video img { transition: none; } }

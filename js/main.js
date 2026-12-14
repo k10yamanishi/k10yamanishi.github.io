@@ -203,7 +203,7 @@ function linkButtons(w, cls) {
     return `<a class="${cls}${b ? ' is-brand' : ''}${plain ? ' is-logo' : ''}" href="${esc(l.url)}" target="_blank" rel="noopener" title="${esc(l.label || l.url)}" aria-label="${esc(b && plain ? BRAND_NAMES[b] : l.label || '作品を見る')}">${inner}</a>`;
   }).join('');
 }
-const BRAND_NAMES = { youtube: 'YouTube', github: 'GitHub', instagram: 'Instagram', x: 'X' };
+const BRAND_NAMES = { youtube: 'YouTube', github: 'GitHub', instagram: 'Instagram', x: 'X', facebook: 'Facebook' };
 function renderProjection(dir = 1) {
   const id = state.cat, list = works[id], w = list[state.index];
   app.projectWork(w, categories[id].label, dir);
@@ -293,7 +293,7 @@ $('.video-close', videoBox).addEventListener('click', closeVideo);
 videoBox.addEventListener('click', (e) => { if (e.target === videoBox) closeVideo(); });
 // 下の帯・スマホの詳細にあるリンクボタン
 document.addEventListener('click', (e) => {
-  const a = e.target.closest?.('.pb-links a, .feature-links a');
+  const a = e.target.closest?.('.pb-links a, .feature-links a, .pf-video');
   if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey && openVideo(a.href)) e.preventDefault();
 });
 
@@ -371,6 +371,25 @@ const pcbPage = $('.pcb-page', pcb);
 const ARROW = '<svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg>';
 const timeline = (list) => `<ul class="pf-time">${list.map((e) => `
   <li><span class="pf-period">${esc(e.period)}</span><div><p class="pf-title">${esc(e.title)}</p>${e.sub ? `<p class="pf-sub">${esc(e.sub)}</p>` : ''}</div></li>`).join('')}</ul>`;
+// About の欄：生年月日・出身地（地図つき）・ピアノの動画
+function aboutRows() {
+  const h = profile.birthplace, pv = profile.piano;
+  const vid = pv && (pv.url.match(/(?:youtu\.be\/|v=|shorts\/|embed\/)([\w-]{6,20})/) || [])[1];
+  return `<ul class="pf-time pf-about">
+    ${profile.born ? `<li><span class="pf-period">Born</span><div><p class="pf-title">${esc(profile.born)}</p></div></li>` : ''}
+    ${h ? `<li><span class="pf-period">Hometown</span><div>
+      <p class="pf-title">${esc(h.name)}</p><p class="pf-sub">${esc(h.en)}</p>
+      ${h.map ? `<img class="pf-map" src="${esc(h.map)}" alt="${esc(h.name)}の位置を示した地図" loading="lazy" onerror="this.remove()">` : ''}
+    </div></li>` : ''}
+    ${vid ? `<li><span class="pf-period">Childhood</span><div>
+      <p class="pf-title">${esc(pv.title)}</p><p class="pf-sub">${esc(pv.sub)}</p>
+      <a class="pf-video" href="${esc(pv.url)}" target="_blank" rel="noopener" aria-label="${esc(pv.title)}の動画を再生">
+        <img src="https://i.ytimg.com/vi/${vid}/hqdefault.jpg" alt="" loading="lazy">
+        <span class="pf-play">${brandSVG('youtube', 'brand-ico pf-play-ico')}</span>
+      </a>
+    </div></li>` : ''}
+  </ul>`;
+}
 pcbPage.innerHTML = `
   <article class="pf">
     <header class="pf-hero">
@@ -380,9 +399,10 @@ pcbPage.innerHTML = `
         <h1 class="pf-name">${esc(profile.name)}</h1>
         <p class="pf-name-en">${esc(profile.nameEn)}</p>
         <p class="pf-bio">${esc(profile.bio)}</p>
-        <nav class="pf-links">${profile.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}${ARROW}</a>`).join('')}</nav>
+        <nav class="pf-links">${profile.links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener">${brandIco(l.url)}${esc(l.label)}${ARROW}</a>`).join('')}</nav>
       </div>
     </header>
+    <section class="pf-sec"><h2>About</h2>${aboutRows()}</section>
     <section class="pf-sec"><h2>Education</h2>${timeline(profile.education)}</section>
     <section class="pf-sec"><h2>Experience</h2>${timeline(profile.experience)}</section>
     <section class="pf-sec"><h2>Skills</h2><div class="pf-skills">${profile.skills.map((g) => `
@@ -446,12 +466,18 @@ function fitToQuad(el, q, w = 1024, h = 640) {
   el.style.transform = `matrix3d(${[a / w, d / w, 0, g / w, b / h, e / h, 0, k / h, 0, 0, 1, 0, x0, y0, 0, 1].join(',')})`;
 }
 
+// プロフィールのリンク用：サービスのロゴ（知らないサービスなら何も出さない）
+function brandIco(url) {
+  const b = brandOf(url);
+  return b ? brandSVG(b, 'brand-ico pf-ico') : '';
+}
+
 function openContact() {
   openModal(`
     <p class="eyebrow">Contact</p>
     <h2>お問い合わせ</h2>
     <p>制作のご相談やご連絡は以下からどうぞ。</p>
-    <ul class="link-list">${profile.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}<svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></a></li>`).join('')}</ul>
+    <ul class="link-list">${profile.links.map((l) => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${brandIco(l.url)}${esc(l.label)}<svg viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></svg></a></li>`).join('')}</ul>
   `);
 }
 

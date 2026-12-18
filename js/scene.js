@@ -257,6 +257,63 @@ export function createScene(canvas) {
     im.src = src;
   });
 
+  // ---------- 壁のページの GIF を動かす ----------
+  // ページ全体を描き直すと重いので、GIF の四角だけを小さなキャンバスに描いて、
+  // ページのテクスチャのその部分だけを差し替える
+  function gifBox(pageCanvas, S, b) {
+    const px = Math.round(b.x * S), py = Math.round(b.y * S);
+    const sw = Math.round(b.w * S), sh = Math.round(b.h * S);
+    const bg = document.createElement('canvas'); bg.width = sw; bg.height = sh;
+    bg.getContext('2d').drawImage(pageCanvas, px, py, sw, sh, 0, 0, sw, sh); // 写真の下の背景を控える
+    const out = document.createElement('canvas'); out.width = sw; out.height = sh;
+    const box = { b, S, px, py, sw, sh, bg, out, ctx: out.getContext('2d'), src: new THREE.CanvasTexture(out),
+      decoder: null, frame: 0, count: 1, wait: 0, busy: false, dead: false };
+    // ImageDecoder があればコマを1枚ずつ取り出す（無いブラウザでは止まった絵のまま）
+    if ('ImageDecoder' in window) {
+      fetch(b.im.src).then((r) => r.arrayBuffer()).then(async (data) => {
+        if (box.dead) return;
+        const dec = new ImageDecoder({ data, type: 'image/gif' });
+        await dec.tracks.ready;
+        box.count = dec.tracks.selectedTrack?.frameCount || 1;
+        if (box.dead || box.count < 2) { dec.close(); return; }
+        box.decoder = dec;
+      }).catch(() => {});
+    }
+    return box;
+  }
+  function gifStop(page) {
+    for (const x of page.gifs || []) { x.dead = true; x.decoder?.close(); x.src.dispose(); }
+    page.gifs = [];
+  }
+  function gifDraw(page, box, frame) {
+    const { ctx, sw, sh, S } = box;
+    ctx.clearRect(0, 0, sw, sh);
+    ctx.drawImage(box.bg, 0, 0);
+    ctx.save(); roundRect(ctx, 0, 0, sw, sh, 16 * S); ctx.clip();
+    ctx.drawImage(frame, 0, 0, sw, sh); ctx.restore();
+    // テクスチャは上下が反転しているので、下からの位置で置く
+    const texH = page.tex.image.height;
+    renderer.copyTextureToTexture(box.src, page.tex, null, new THREE.Vector2(box.px, texH - box.py - sh));
+  }
+  function tickGifs(dt) {
+    const page = proj.a;
+    if (!page?.gifs?.length || !page.tex || proj.show <= 0 || proj.mix > 0) return;
+    for (const box of page.gifs) {
+      if (!box.decoder || box.busy) continue;
+      // 画面に見えていないときは止めておく
+      if (box.b.y + box.b.h < proj.scroll - 40 || box.b.y > proj.scroll + VIEW_H + 40) continue;
+      box.wait -= dt;
+      if (box.wait > 0) continue;
+      box.busy = true;
+      box.frame = (box.frame + 1) % box.count;
+      box.decoder.decode({ frameIndex: box.frame }).then(({ image }) => {
+        if (!box.dead && page.tex) gifDraw(page, box, image);
+        box.wait = Math.max(1 / 30, (image.duration || 100000) / 1e6); // duration はマイクロ秒
+        image.close();
+      }).catch(() => { box.wait = 0.5; }).finally(() => { box.busy = false; });
+    }
+  }
+
   const workPages = new Map();
   // page = { tex, H（ページの高さ）, links:[{x,y,w,h,url}] }。写真が読み込めたら描き直す
   function workPage(w, catLabel) {
@@ -270,9 +327,9 @@ export function createScene(canvas) {
     for (const [k, p] of workPages) {
       if (workPages.size < 4) break;
       if (p === proj.a || p === proj.b) continue;
-      p.tex?.dispose(); workPages.delete(k);
+      gifStop(p); p.tex?.dispose(); workPages.delete(k);
     }
-    const page = { tex: null, H: VIEW_H, links: [] };
+    const page = { tex: null, H: VIEW_H, links: [], gifs: [] };
     const css = getComputedStyle(document.documentElement);
     const font = css.getPropertyValue('--font') || 'sans-serif';
     const mono = css.getPropertyValue('--mono') || 'monospace';
@@ -390,8 +447,10 @@ export function createScene(canvas) {
         }
         cy += 60;
       }
-      // 追加の写真
+      // 追加の写真（GIF は、あとでその部分だけ描き直して動かす）
+      gifStop(page);
       for (const b of photoBoxes) {
+        if (/\.gif(\?|$)/i.test(b.im.src)) page.gifs.push(gifBox(c, S, b));
         g.save(); roundRect(g, b.x, b.y, b.w, b.h, 16); g.clip();
         g.drawImage(b.im, b.x, b.y, b.w, b.h); g.restore();
       }
@@ -489,6 +548,7 @@ export function createScene(canvas) {
     frameLine.visible = proj.show > 0;
     waves.material.uniforms.uFocus.value = proj.focus;
     waves.material.uniforms.uBurst.value = Math.sin(Math.PI * proj.mix) * 0.5;
+    tickGifs(dt);
   }
 
   // ---------- デバイス ----------

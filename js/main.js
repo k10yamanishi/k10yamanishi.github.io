@@ -150,6 +150,9 @@ function renderDetail(full, opening = false) {
   $('.feature-text', detail).textContent = w.desc;
   $('.feature-tags', detail).innerHTML = w.tags.map((t) => `<li>${esc(t)}</li>`).join('');
   $('.feature-links', detail).innerHTML = linkButtons(w, 'btn feature-link');
+  // 追加の写真：説明の下に縦に並べる（スクロールで見る）
+  $('.feature-gallery', detail).innerHTML = (w.images || []).map((src, i) =>
+    `<img src="${esc(src)}" alt="${esc(w.title)}の写真（${i + 2}枚目）" loading="lazy" draggable="false">`).join('');
   $$('.wcard', detail).forEach((b, i) => b.classList.toggle('is-active', i === state.index));
   $$('.media-nav', detail).forEach((b) => { b.hidden = list.length < 2; });
   if (!full) restartAnim($('.feature', detail), 'swap');
@@ -188,6 +191,25 @@ function showWork(i) {
 }
 $('.media-nav.prev', detail).addEventListener('click', () => showWork(state.index - 1));
 $('.media-nav.next', detail).addEventListener('click', () => showWork(state.index + 1));
+// スマホ：作品の詳細を横にスワイプすると、前後の作品に切り替える（縦はふつうにスクロール）
+{
+  const feature = $('.feature', detail);
+  let sx = 0, sy = 0, tracking = false;
+  feature.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) { tracking = false; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; tracking = true;
+  }, { passive: true });
+  feature.addEventListener('touchend', (e) => {
+    if (!tracking) return;
+    tracking = false;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.8 && works[state.cat]?.length > 1) {
+      showWork(state.index + (dx < 0 ? 1 : -1));
+      feature.scrollTop = 0;
+    }
+  }, { passive: true });
+}
 $('#detail-close').addEventListener('click', closeDetail);
 
 // ---------------------------------------------------------------

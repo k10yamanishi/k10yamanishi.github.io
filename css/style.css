@@ -675,3 +675,9 @@ body.is-profile .dock *, body.is-profile #labels * { pointer-events: none !impor
 .pf-play svg.pf-play-ico { width: 54px; height: 38px; stroke: none; filter: drop-shadow(0 2px 8px rgba(0,0,0,0.35)); }
 .pf-video:focus-visible { outline: 2px solid var(--pf-accent); outline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .pf-video img { transition: none; } }
+
+/* スマホの作品詳細：追加の写真を説明の下に縦に並べる */
+.feature { touch-action: pan-y; }
+.feature-gallery { display: grid; gap: 12px; margin-top: 18px; }
+.feature-gallery:empty { display: none; }
+.feature-gallery img { display: block; width: 100%; height: auto; border-radius: 14px; background: rgba(255, 255, 255, 0.04); }
